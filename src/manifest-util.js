@@ -294,6 +294,9 @@ export function applyManifestToMaps(json, manifest) {
 const propertyName = (fieldName) =>
   lowerCamelCase(fieldName === "id" ? "id2" : fieldName);
 
+/** A column the QGIS plugin adds for the map (its `gp_` prefix), as a property name. */
+const isPluginColumn = (name) => /^gp[A-Z0-9]/.test(name || "");
+
 const isPlainObject = (v) => v && typeof v === "object" && !Array.isArray(v);
 
 /** `{ stored value: label }` with only text values and at most `max` entries, or null. */
@@ -344,9 +347,11 @@ export function hasTemporalLayers(json) {
 
 /**
  * Sets what the DSL has no syntax for on the already-parsed spec: which properties the
- * QGIS attribute table hides (`hidden`), the labels its value maps give stored codes
- * (`valueMap`), and the layer's map tip (`popup.template`). mini-lps's client reads all
- * three when it shows a feature (entities-attributes.json, layers.json).
+ * QGIS attribute table hides (`hidden`), which only carry data to the map (`internal`:
+ * the plugin's own `gp_` columns, such as the computed label text `gp_label`), the labels
+ * its value maps give stored codes (`valueMap`), and the layer's map tip (`popup.template`).
+ * mini-lps leaves hidden and internal properties out of feature info, lists, forms, search
+ * and downloads; the map style still reads them from the database.
  *
  * A null manifest, or entries the spec has no match for, change nothing. Mutates `json`
  * in place and returns it.
@@ -361,6 +366,9 @@ export function applyManifestToSpec(json, manifest) {
     const fields = Array.isArray(entry.fields) ? entry.fields : [];
 
     if (entity) {
+      for (const property of entity.properties || []) {
+        if (isPluginColumn(property.name)) property.internal = true;
+      }
       for (const field of fields) {
         const property = (entity.properties || []).find(
           (p) => p.name === propertyName(field.name)
